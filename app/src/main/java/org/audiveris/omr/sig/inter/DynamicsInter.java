@@ -285,11 +285,16 @@ public class DynamicsInter
         final boolean aboveStaff = switches.getValue(ProcessingSwitch.dynamicsAboveStaff);
         final boolean belowStaff = switches.getValue(ProcessingSwitch.dynamicsBelowStaff);
 
-        // Check both sides and keep the closest staff.
+        // Check both sides and keep the closest staff, when the staves belong to different
+        // parts (e.g. choir voices). Within a part (e.g. piano grand staff) the chord above is
+        // still preferred, since a sign between the two staves applies to the upper one.
         // (Formerly the chord above was always preferred, so that a dynamics sign printed
-        // just above a staff was often linked to the staff above, if within maxDy)
+        // just above a staff was often linked to the staff above of another part)
         Link bestLink = null;
+        Staff bestStaff = null;
         double bestDy = Double.MAX_VALUE;
+        Link topLink = null;
+        Staff topStaff = null;
 
         for (VerticalSide side : VerticalSide.values()) {
             if (side == VerticalSide.TOP && !aboveStaff) {
@@ -345,11 +350,24 @@ public class DynamicsInter
                 logger.info("VIP {} side:{} dyStaff:{} dyChord:{}", this, side, dyStaff, dyChord);
             }
 
+            // For dynamics & for chord
+            final Link link = new Link(chord, new ChordDynamicsRelation(), false);
+
+            if (side == VerticalSide.TOP) {
+                topLink = link;
+                topStaff = chordStaff;
+            }
+
             if (dy < bestDy) {
                 bestDy = dy;
-                // For dynamics & for chord
-                bestLink = new Link(chord, new ChordDynamicsRelation(), false);
+                bestLink = link;
+                bestStaff = chordStaff;
             }
+        }
+
+        if ((topLink != null) && (bestLink != topLink) && (topStaff.getPart() == bestStaff
+                .getPart())) {
+            return topLink; // Same part: keep the staff above
         }
 
         return bestLink;

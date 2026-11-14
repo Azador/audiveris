@@ -26,6 +26,7 @@ import org.audiveris.omr.constant.ConstantSet;
 import org.audiveris.omr.glyph.Glyph;
 import org.audiveris.omr.glyph.Shape;
 import org.audiveris.omr.math.PointUtil;
+import org.audiveris.omr.sheet.Part;
 import org.audiveris.omr.sheet.Scale;
 import org.audiveris.omr.sheet.Sheet;
 import org.audiveris.omr.sheet.Staff;
@@ -417,9 +418,11 @@ public class WedgeInter
                 }
             }
         } else {
-            // Look both above and below, and keep the closest complete side.
+            // Look both above and below, and keep the closest complete side, when the
+            // staves belong to different parts (e.g. choir voices). Within a part (e.g. piano
+            // grand staff) above is still preferred.
             // (Formerly above was always preferred, so that a wedge printed just above a
-            // staff was linked to the staff above)
+            // staff was linked to the staff above of another part)
             final TreeMap<HorizontalSide, Link> above = new TreeMap<>();
             final TreeMap<HorizontalSide, Link> below = new TreeMap<>();
 
@@ -431,7 +434,10 @@ public class WedgeInter
             final double dyAbove = staffGap(above, TOP);
             final double dyBelow = staffGap(below, BOTTOM);
 
-            if (dyBelow < dyAbove) {
+            if ((dyBelow < dyAbove) && (dyAbove < Double.MAX_VALUE)
+                    && (sidePart(above, TOP) == sidePart(below, BOTTOM))) {
+                map.putAll(above); // Same part: keep the staff above
+            } else if (dyBelow < dyAbove) {
                 map.putAll(below);
             } else if (dyAbove < Double.MAX_VALUE) {
                 map.putAll(above);
@@ -485,6 +491,34 @@ public class WedgeInter
         }
 
         return gap;
+    }
+
+    //----------//
+    // sidePart //
+    //----------//
+    /**
+     * Report the part of the staff of the chords found on one vertical side.
+     *
+     * @param links the links found at left and right, for this side
+     * @param vSide TOP for chords above the wedge, BOTTOM for chords below
+     * @return the part, or null
+     */
+    private static Part sidePart (TreeMap<HorizontalSide, Link> links,
+                                  VerticalSide vSide)
+    {
+        for (Link link : links.values()) {
+            if (link != null) {
+                final AbstractChordInter chord = (AbstractChordInter) link.partner;
+                final Staff chordStaff = (vSide == TOP) ? chord.getBottomStaff()
+                        : chord.getTopStaff();
+
+                if (chordStaff != null) {
+                    return chordStaff.getPart();
+                }
+            }
+        }
+
+        return null;
     }
 
     //---------------//
