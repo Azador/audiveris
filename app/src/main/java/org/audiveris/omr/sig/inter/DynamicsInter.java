@@ -285,6 +285,12 @@ public class DynamicsInter
         final boolean aboveStaff = switches.getValue(ProcessingSwitch.dynamicsAboveStaff);
         final boolean belowStaff = switches.getValue(ProcessingSwitch.dynamicsBelowStaff);
 
+        // Check both sides and keep the closest staff.
+        // (Formerly the chord above was always preferred, so that a dynamics sign printed
+        // just above a staff was often linked to the staff above, if within maxDy)
+        Link bestLink = null;
+        double bestDy = Double.MAX_VALUE;
+
         for (VerticalSide side : VerticalSide.values()) {
             if (side == VerticalSide.TOP && !aboveStaff) {
                 continue;
@@ -318,28 +324,35 @@ public class DynamicsInter
                 }
             }
 
-            // Check vertical distance between element and chord
-            if (dyChord > maxDy) {
-                // Check vertical distance between element and staff
-                final Staff chordStaff = (side == VerticalSide.TOP) //
-                        ? chord.getBottomStaff()
-                        : chord.getTopStaff();
-                final double dyStaff = chordStaff.gapTo(widenedBounds);
+            // Check vertical distance between element and chord / staff
+            final Staff chordStaff = (side == VerticalSide.TOP) //
+                    ? chord.getBottomStaff()
+                    : chord.getTopStaff();
+            final double dyStaff = chordStaff.gapTo(widenedBounds);
 
-                if (dyStaff > maxDy) {
-                    if (isVip()) {
-                        logger.info("VIP {} too far from staff/chord: {}", this, dyStaff);
-                    }
-
-                    continue;
+            if ((dyChord > maxDy) && (dyStaff > maxDy)) {
+                if (isVip()) {
+                    logger.info("VIP {} too far from staff/chord: {}", this, dyStaff);
                 }
+
+                continue;
             }
 
-            // For dynamics & for chord
-            return new Link(chord, new ChordDynamicsRelation(), false);
+            // Proximity to the staff is what matters, chord distance depends on pitch
+            final double dy = Math.min(dyStaff, dyChord);
+
+            if (isVip()) {
+                logger.info("VIP {} side:{} dyStaff:{} dyChord:{}", this, side, dyStaff, dyChord);
+            }
+
+            if (dy < bestDy) {
+                bestDy = dy;
+                // For dynamics & for chord
+                bestLink = new Link(chord, new ChordDynamicsRelation(), false);
+            }
         }
 
-        return null;
+        return bestLink;
     }
 
     //-------------//
